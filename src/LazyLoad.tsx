@@ -1,5 +1,6 @@
 import React, {ComponentType, ReactNode, Suspense, useEffect, useRef, ErrorInfo} from 'react';
-import {ErrorBoundary} from 'react-error-boundary';
+import {LazyErrorBoundary} from './LazyErrorBoundary';
+import {DelayedFallback} from './DelayedFallback';
 import {RetryComponentProps} from "./RetryComponentProps";
 import {DefaultErrorComponent} from "./DefaultErrorComponent";
 import {DefaultLoadingAnimation} from "./DefaultLoadingAnimation";
@@ -15,6 +16,7 @@ export interface LazyLoadProps<T extends object> {
     // Loading options
     retries?: number;
     retryDelay?: number;
+    loadingDelay?: number;
 
     // UI components
     loadingComponent?: ComponentType;
@@ -42,6 +44,7 @@ export const LazyLoad = <T extends object>({
   componentProps,
   retries = 3,
   retryDelay = 1000,
+  loadingDelay = 0,
   loadingComponent,
   errorComponent,
   onError,
@@ -198,7 +201,6 @@ export const LazyLoad = <T extends object>({
         const { error, resetErrorBoundary } = props;
 
         const handleRetry = () => {
-            handleReset();
             resetErrorBoundary();
         };
 
@@ -224,25 +226,29 @@ export const LazyLoad = <T extends object>({
     }, [handleReset, errorComponent]);
 
     // Render loading component
-    const renderLoadingComponent = (): NonNullable<ReactNode> => {
+    const renderLoadingComponent = (): ReactNode => {
+        let content: ReactNode;
+
         if (!loadingComponent) {
-            return <DefaultLoadingAnimation/>;
-        }
-
-        if (React.isValidElement(loadingComponent)) {
-            return loadingComponent;
-        }
-
-        if (typeof loadingComponent === 'function') {
+            content = <DefaultLoadingAnimation/>;
+        } else if (React.isValidElement(loadingComponent)) {
+            content = loadingComponent;
+        } else if (typeof loadingComponent === 'function') {
             const LoadingComponent = loadingComponent as ComponentType;
-            return <LoadingComponent/>;
+            content = <LoadingComponent/>;
+        } else {
+            content = loadingComponent as ReactNode;
         }
 
-        return loadingComponent as NonNullable<ReactNode>;
+        if (loadingDelay > 0) {
+            return <DelayedFallback delay={loadingDelay} fallback={content}/>;
+        }
+
+        return content;
     };
 
     return (
-        <ErrorBoundary
+        <LazyErrorBoundary
             fallbackRender={ErrorFallback}
             onError={handleError}
             onReset={handleReset}
@@ -253,6 +259,6 @@ export const LazyLoad = <T extends object>({
                     <LazyComponent {...componentProps} />
                 </React.Fragment>
             </Suspense>
-        </ErrorBoundary>
+        </LazyErrorBoundary>
     );
 };
